@@ -2,37 +2,29 @@ import React, { useEffect, useState } from "react";
 import { Stage, Layer, Rect, Text, Image as KonvaImage } from "react-konva";
 
 function App() {
-  // Boxes & pairs
-  const [boxes, setBoxes] = useState([]); // [{id,x_min,x_max,y_min,y_max,text,type}]
-  const [pairs, setPairs] = useState([]); // [{keyId,valueId,label}]
+  const [boxes, setBoxes] = useState([]);
+  const [pairs, setPairs] = useState([]);
   const [pendingKeyId, setPendingKeyId] = useState(null);
   const [pendingValueId, setPendingValueId] = useState(null);
+  const [pairCandidate, setPairCandidate] = useState(null);
 
-  // Image
   const [uploadedImage, setUploadedImage] = useState(null);
   const [imageName, setImageName] = useState(null);
   const [konvaImg, setKonvaImg] = useState(null);
   const [imgNaturalWidth, setImgNaturalWidth] = useState(null);
   const [imgNaturalHeight, setImgNaturalHeight] = useState(null);
 
-  // Drawing
   const [isDrawing, setIsDrawing] = useState(false);
   const [newRect, setNewRect] = useState(null);
 
-  // Input modal
   const [showModal, setShowModal] = useState(false);
   const [modalText, setModalText] = useState("");
   const [modalType, setModalType] = useState("key");
   const [editIndex, setEditIndex] = useState(null);
 
-  // Pair confirmation modal
   const [showPairModal, setShowPairModal] = useState(false);
-  const [pairCandidate, setPairCandidate] = useState(null);
-
-  // Preview modal
   const [showPreview, setShowPreview] = useState(false);
 
-  // id generator
   const [nextId, setNextId] = useState(1);
   const genId = () => {
     const id = nextId;
@@ -40,11 +32,9 @@ function App() {
     return id;
   };
 
-  // Stage size
   const stageWidth = 800;
   const stageHeight = 600;
 
-  // Load image
   useEffect(() => {
     if (!uploadedImage) return;
     const img = new window.Image();
@@ -56,152 +46,118 @@ function App() {
     };
   }, [uploadedImage]);
 
-  // Upload
   const handleUpload = (e) => {
     const file = e.target.files[0];
     if (!file) return;
+
     setUploadedImage(URL.createObjectURL(file));
     setImageName(file.name);
-    // reset
+
     setBoxes([]);
     setPairs([]);
     setPendingKeyId(null);
     setPendingValueId(null);
+    setPairCandidate(null);
     setNewRect(null);
     setModalText("");
     setShowModal(false);
     setEditIndex(null);
     setNextId(1);
-    setShowPairModal(false);
-    setPairCandidate(null);
-    setShowPreview(false);
+    // ❌ don’t reset showPreview here
   };
 
-  // Mouse
   const handleMouseDown = (e) => {
     if (!uploadedImage) return;
+    setModalType(pendingKeyId ? "value" : "key");
     const pos = e.target.getStage().getPointerPosition();
     setIsDrawing(true);
     setNewRect({ x: pos.x, y: pos.y, width: 0, height: 0 });
   };
+
   const handleMouseMove = (e) => {
     if (!isDrawing || !newRect) return;
     const pos = e.target.getStage().getPointerPosition();
     setNewRect((r) => ({ ...r, width: pos.x - r.x, height: pos.y - r.y }));
   };
+
   const handleMouseUp = () => {
     if (!isDrawing || !newRect) return;
     setIsDrawing(false);
     setEditIndex(null);
-    setModalType(pendingKeyId ? "value" : "key");
     setShowModal(true);
   };
 
-  // Validation
   const validateInput = (text, type) => {
     if (type === "key" && !/^[A-Z]+[0-9]+$/i.test(text)) {
-      alert("Invalid Key: must be like SP4, AR1.");
+      alert("Invalid Key: must be like SP4, AR1 (letters+digits).");
       return false;
     }
     if (type === "value" && !/^[0-9]+(\.[0-9]+)?$/.test(text)) {
-      alert("Invalid Value: must be numeric.");
+      alert("Invalid Value: must be numeric (e.g., 27 or 27.2).");
       return false;
     }
     return true;
   };
 
-  // Modals
   const closeModal = () => {
     setShowModal(false);
     setModalText("");
     setNewRect(null);
     setEditIndex(null);
   };
-  const openPairModal = (keyId, valueId) => {
-    setPairCandidate({ keyId, valueId });
-    setShowPairModal(true);
-  };
-  const closePairModal = () => {
-    setShowPairModal(false);
-    setPairCandidate(null);
-  };
 
-  // Confirm box
-  const confirmBox = () => {
+  const saveBoxOnly = () => {
     const text = modalText.toUpperCase();
     if (!validateInput(text, modalType)) return;
 
-    // EDIT
     if (editIndex !== null) {
       const updated = [...boxes];
-      const editedId = updated[editIndex].id;
       updated[editIndex] = { ...updated[editIndex], text, type: modalType };
       setBoxes(updated);
-
-      if (modalType === "key") {
-        if (pendingValueId) {
-          closeModal();
-          openPairModal(editedId, pendingValueId);
-          return;
-        }
-        setPendingKeyId(editedId);
-      }
-      if (modalType === "value" && pendingKeyId) {
-        closeModal();
-        openPairModal(pendingKeyId, editedId);
-        return;
-      }
       closeModal();
       return;
     }
 
-    // CREATE
     const x_min = Math.min(newRect.x, newRect.x + newRect.width);
     const x_max = Math.max(newRect.x, newRect.x + newRect.width);
     const y_min = Math.min(newRect.y, newRect.y + newRect.height);
     const y_max = Math.max(newRect.y, newRect.y + newRect.height);
-    const id = genId();
-    const newBox = { id, x_min, x_max, y_min, y_max, text, type: modalType };
-    setBoxes((prev) => [...prev, newBox]);
+
+    const box = { id: genId(), x_min, x_max, y_min, y_max, text, type: modalType };
+    setBoxes((b) => [...b, box]);
 
     if (modalType === "key") {
       if (pendingValueId) {
-        closeModal();
-        openPairModal(id, pendingValueId);
-        return;
+        setPairCandidate({ keyId: box.id, valueId: pendingValueId });
+        setShowPairModal(true);
+        setPendingValueId(null);
+      } else {
+        setPendingKeyId(box.id);
       }
-      setPendingKeyId(id);
-    } else {
+    } else if (modalType === "value") {
       if (pendingKeyId) {
-        closeModal();
-        openPairModal(pendingKeyId, id);
-        return;
+        setPairCandidate({ keyId: pendingKeyId, valueId: box.id });
+        setShowPairModal(true);
+        setPendingKeyId(null);
+      } else {
+        setPendingValueId(box.id);
       }
-      setPendingValueId(id);
     }
+
     closeModal();
   };
 
-  // Pair confirmation
-  const finalizePair = (label) => {
-    if (!pairCandidate) return;
-    const { keyId, valueId } = pairCandidate;
-    setPairs((prev) => [...prev, { keyId, valueId, label }]);
-    setPendingKeyId(null);
-    setPendingValueId(null);
-    closePairModal();
-  };
-
-  // Edit
   const handleBoxClick = (box, index) => {
     setEditIndex(index);
     setModalText(box.text);
     setModalType(box.type);
     setShowModal(true);
   };
+
   const handleDelete = () => {
     if (editIndex === null) return;
-    const id = boxes[editIndex].id;
+    const box = boxes[editIndex];
+    const id = box.id;
     setBoxes((prev) => prev.filter((_, i) => i !== editIndex));
     setPairs((ps) => ps.filter((p) => p.keyId !== id && p.valueId !== id));
     if (pendingKeyId === id) setPendingKeyId(null);
@@ -209,7 +165,16 @@ function App() {
     closeModal();
   };
 
-  // Export JSON
+  const finalizePair = (label) => {
+    if (!pairCandidate) return;
+    const { keyId, valueId } = pairCandidate;
+    setPairs((prev) => [...prev, { keyId, valueId, label }]);
+    setPendingKeyId(null);
+    setPendingValueId(null);
+    setPairCandidate(null);
+    setShowPairModal(false);
+  };
+
   const buildJSON = () => {
     let scaleX = 1,
       scaleY = 1;
@@ -217,6 +182,7 @@ function App() {
       scaleX = imgNaturalWidth / stageWidth;
       scaleY = imgNaturalHeight / stageHeight;
     }
+
     return pairs
       .map((p) => {
         const key = boxes.find((b) => b.id === p.keyId);
@@ -244,15 +210,22 @@ function App() {
       })
       .filter(Boolean);
   };
+
   const handleExport = () => {
     const out = buildJSON();
     const blob = new Blob([JSON.stringify(out, null, 2)], {
       type: "application/json",
     });
+
+    const baseName = imageName
+      ? imageName.replace(/\.[^/.]+$/, "")
+      : "annotations";
+    const fileName = `annotation_${baseName}.json`;
+
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "annotations.json";
+    a.download = fileName;
     a.click();
   };
 
@@ -260,7 +233,11 @@ function App() {
     <div style={{ padding: 20 }}>
       <h1>Thermal Image Annotator</h1>
       <input type="file" onChange={handleUpload} />
-      <button onClick={() => setShowPreview(true)} style={{ marginLeft: 10 }}>
+      <button
+        type="button"
+        onClick={() => setShowPreview(true)}
+        style={{ marginLeft: 10 }}
+      >
         Preview JSON
       </button>
       <button onClick={handleExport} style={{ marginLeft: 10 }}>
@@ -311,17 +288,16 @@ function App() {
         </Layer>
       </Stage>
 
-      {/* Input Modal */}
       {showModal && (
         <div
           style={{
             position: "absolute",
-            top: 100,
-            left: 100,
+            top: 80,
+            left: 80,
             background: "white",
             padding: 20,
             border: "1px solid #000",
-            zIndex: 10,
+            zIndex: 50,
             minWidth: 380,
           }}
         >
@@ -356,10 +332,10 @@ function App() {
             </label>
           </div>
           <div>
-            <button onClick={confirmBox}>
+            <button onClick={saveBoxOnly}>
               {editIndex !== null ? "Update" : "Confirm"}
             </button>
-            <button onClick={closeModal} style={{ marginLeft: 10 }}>
+            <button onClick={closeModal} style={{ marginLeft: 10, color: "gray" }}>
               Cancel
             </button>
             {editIndex !== null && (
@@ -374,33 +350,24 @@ function App() {
         </div>
       )}
 
-      {/* Pair Confirmation Modal */}
       {showPairModal && pairCandidate && (
         <div
           style={{
             position: "absolute",
-            top: 160,
-            left: 140,
+            top: 150,
+            left: 150,
             background: "white",
             padding: 20,
-            border: "2px solid #000",
-            zIndex: 20,
-            minWidth: 420,
+            border: "1px solid black",
+            zIndex: 60,
           }}
         >
           <h3>Confirm Key–Value Pair</h3>
-          <div style={{ marginBottom: 12 }}>
-            {(() => {
-              const key = boxes.find((b) => b.id === pairCandidate.keyId);
-              const val = boxes.find((b) => b.id === pairCandidate.valueId);
-              return (
-                <div>
-                  <div><b>Key:</b> {key?.text}</div>
-                  <div><b>Value:</b> {val?.text}</div>
-                </div>
-              );
-            })()}
-          </div>
+          <p>
+            <b>Key:</b> {boxes.find((b) => b.id === pairCandidate.keyId)?.text}
+            <br />
+            <b>Value:</b> {boxes.find((b) => b.id === pairCandidate.valueId)?.text}
+          </p>
           <button onClick={() => finalizePair(1)}>Pair (label=1)</button>
           <button
             onClick={() => finalizePair(0)}
@@ -411,29 +378,26 @@ function App() {
         </div>
       )}
 
-      {/* Preview Modal */}
       {showPreview && (
         <div
           style={{
             position: "absolute",
-            top: 180,
-            left: 100,
+            top: 100,
+            left: "60%",
+            transform: "translateX(-50%)",
             background: "white",
             padding: 20,
-            border: "2px solid #000",
-            zIndex: 30,
-            minWidth: 500,
-            maxHeight: 400,
-            overflow: "auto",
+            border: "1px solid #000",
+            zIndex: 40,
+            maxHeight: "400px",
+            overflowY: "auto",
           }}
         >
           <h3>JSON Preview</h3>
           <pre style={{ fontSize: 12 }}>
             {JSON.stringify(buildJSON(), null, 2)}
           </pre>
-          <button onClick={() => setShowPreview(false)} style={{ marginTop: 10 }}>
-            Close
-          </button>
+          <button onClick={() => setShowPreview(false)}>Close</button>
         </div>
       )}
     </div>
